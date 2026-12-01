@@ -4,7 +4,7 @@ use std::{env, fs, path::Path, process::Command};
 #[test]
 fn generated_files_match_saved_snapshots() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("test_java_code");
-    let temporary = env::temp_dir().join(format!("java4rust-snapshots-{}", std::process::id()));
+    let temporary = env::temp_dir().join(format!("java2rust-snapshots-{}", std::process::id()));
     fs::create_dir_all(&temporary).unwrap();
     let mut checked = 0;
     for entry in fs::read_dir(&fixtures).unwrap() {
@@ -21,7 +21,7 @@ fn generated_files_match_saved_snapshots() {
         });
         let input = temporary.join(source.file_name().unwrap());
         fs::copy(&source, &input).unwrap();
-        let result = Command::new(env!("CARGO_BIN_EXE_Java4Rust"))
+        let result = Command::new(env!("CARGO_BIN_EXE_Java2Rust"))
             .arg("--file")
             .arg(&input)
             .output()

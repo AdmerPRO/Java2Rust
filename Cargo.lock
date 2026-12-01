@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "Java4Rust"
+name = "Java2Rust"
 version = "0.1.0"

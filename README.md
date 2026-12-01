@@ -1,4 +1,4 @@
-# Java4Rust
+# Java2Rust
 
 A simple converter from a supported subset of Java to Rust, written in Rust without external dependencies.
 
@@ -85,3 +85,7 @@ cargo test --locked --all-targets
 ```
 
 GitHub Actions runs formatting, Clippy, spelling checks with typos, `cargo check`, a release build, and the tests on pushes and pull requests. The workflow can also be started manually.
+
+## License
+
+Licensed under the GNU General Public License v3.0 only. See [LICENSE](LICENSE) for the full text.

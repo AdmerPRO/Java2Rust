@@ -662,7 +662,7 @@ mod tests {
     fn execute(java: &str) -> String {
         let rust = translate(java).expect("translation failed");
         let dir = env::temp_dir().join(format!(
-            "java4rust-{}-{}",
+            "java2rust-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
