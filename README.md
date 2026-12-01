@@ -1,0 +1,87 @@
+# Java4Rust
+
+A simple converter from a supported subset of Java to Rust, written in Rust without external dependencies.
+
+## Usage
+
+Requires a Rust toolchain supporting edition 2024 and `rustfmt` (`rustup component add rustfmt`).
+
+Generated code is automatically formatted with `rustfmt` before saving. If formatting fails, the program reports an error without writing the output.
+
+Save Rust code next to the Java source (creates `test_java_code/BasicsJava.rs` without printing the code to standard output):
+
+```sh
+cargo run -- --file test_java_code/BasicsJava.java
+```
+
+Choose an output path, compile, and run:
+
+```sh
+cargo run -- --file test_java_code/BasicsJava.java --output /tmp/basics.rs
+rustc /tmp/basics.rs -o /tmp/basics
+/tmp/basics
+```
+
+Output: `Hello World!`
+
+## Supported features
+
+- One class with an optional `package` declaration.
+- `//` and `/* ... */` comments are preserved. Comments within expressions may move before the statement, and trailing comments may move to a separate line.
+- `package com.admerpro.test;` produces a `// com/admerpro/test/` comment at the beginning of the output.
+- A class becomes a `struct` with the same name, and its `static` methods go into an `impl` block.
+- Java's `main` becomes an associated function; a separate Rust entry point calls `ClassName::main()`.
+- Calls to methods in the same class use `Self::method()`.
+- Types: `int`, `boolean`, `String`, and the `void` return type.
+- Initialized local variables, method parameters, method calls, and `return`.
+- Assignments: `=`, `+=`, `-=`, and standalone `i++` and `i--` statements.
+- Arithmetic and logical operators, numeric comparisons, parentheses, and operator precedence.
+- String concatenation with `+`, `System.out.print`, and `System.out.println`.
+- `if` / `else`, `while`, and nested blocks.
+
+Example:
+
+```java
+public class Example {
+    public static void main(String[] args) {
+        int n = 3;
+        while (n > 0) {
+            System.out.println("Counter: " + n);
+            n--;
+        }
+    }
+}
+```
+
+## Limitations
+
+This is a starting point for a transpiler, rather than a complete Java compiler. Unsupported features include objects, class fields, inheritance, constructors, imports, method overloading, arrays (including reading `args`), `for` loops, `break` / `continue`, exceptions, `null`, `char`, floating-point types, and Java libraries. These require further implementation and generally produce translation errors.
+
+The parser expects valid Java source and does not provide complete type checking. Compile the generated code with `rustc`; some invalid programs will only be detected at that stage. Arithmetic uses Rust operators, so overflow behavior does not fully match Java. Strings are cloned when read to support simple assignments and argument passing with Rust ownership rules. String comparisons are rejected because Java and Rust have different comparison semantics.
+
+Errors are written to stderr with a nonzero exit code. Translation must succeed before the output file is written. By default, output is saved next to the source with the `.rs` extension; `--output` overrides the path. An existing output file will be overwritten.
+
+## Verification
+
+```sh
+cargo test
+cargo clippy -- -D warnings
+```
+
+Tests compile generated Rust with `rustc`, run it, and compare the output. They also cover comment preservation, formatting, unsupported syntax, and incomplete input.
+
+## Examples and snapshots
+
+`test_java_code/Variables.java` exercises integer, boolean, and string declarations, assignments, string copies, and labeled output such as `"a = " + a`. In Java, braces in `"a = {} " + a` are literal characters, so this prints `a = {} 10` when `a` is 10.
+
+Each `.java` example has a saved `.rs` snapshot next to it. Integration tests run the CLI on temporary copies and compare the generated files byte for byte with these snapshots. They also verify that no generated code is printed to stdout. Tests never update the snapshots automatically.
+
+After an intentional change to generated code, regenerate the affected snapshot and review its diff before running the tests:
+
+```sh
+cargo run -- --file test_java_code/BasicsJava.java
+cargo run -- --file test_java_code/Variables.java
+cargo test --locked --all-targets
+```
+
+GitHub Actions runs formatting, Clippy, spelling checks with typos, `cargo check`, a release build, and the tests on pushes and pull requests. The workflow can also be started manually.
