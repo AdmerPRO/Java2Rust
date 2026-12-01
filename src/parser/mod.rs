@@ -1,3 +1,4 @@
+mod control_flow;
 mod expressions;
 mod statements;
 
@@ -8,12 +9,19 @@ use crate::{
     types::Type,
 };
 
+struct LoopContext {
+    label: String,
+    continue_code: String,
+}
+
 struct Parser {
     comments: Comments,
     tokens: Vec<String>,
     pos: usize,
     scopes: Vec<HashMap<String, Type>>,
     methods: HashMap<String, Type>,
+    loops: Vec<LoopContext>,
+    next_loop: usize,
 }
 impl Parser {
     fn comments_here(&mut self) -> String {
@@ -219,6 +227,8 @@ pub(crate) fn translate(source: &str) -> Result<String, String> {
         pos: 0,
         scopes: Vec::new(),
         methods: HashMap::new(),
+        loops: Vec::new(),
+        next_loop: 0,
     }
     .program()
 }

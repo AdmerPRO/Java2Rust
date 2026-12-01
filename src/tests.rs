@@ -1,3 +1,5 @@
+mod control_flow;
+
 use crate::{formatter::format_rust, parser::translate};
 use std::{env, fs};
 use std::{
@@ -181,7 +183,7 @@ fn unsupported_and_malformed_input_is_rejected() {
     for java in [
         "class A { int field = 1; }",
         "class A { public void method() {} }",
-        "class A { static void main(String[] args) { for (;;) {} } }",
+        "class A { static void main(String[] args) { switch (1) {} } }",
         "class A { static void main(String[] args) { System.out.println(missing); } }",
         "class A { static void main(String[] args) {",
         "class A {} class B {}",

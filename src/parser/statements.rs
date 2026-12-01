@@ -36,25 +36,22 @@ impl Parser {
             return Ok(";".into());
         }
         if self.take("if") {
-            self.expect("(")?;
-            let condition = self.expr(0)?;
-            self.expect(")")?;
-            let body = self.statement()?;
-            let mut code = format!("if {} {{\n{body}\n}}", condition.code);
-            if self.take("else") {
-                code.push_str(&format!(" else {{\n{}\n}}", self.statement()?));
-            }
-            return Ok(code);
+            return self.if_statement();
         }
         if self.take("while") {
-            self.expect("(")?;
-            let condition = self.expr(0)?;
-            self.expect(")")?;
-            return Ok(format!(
-                "while {} {{\n{}\n}}",
-                condition.code,
-                self.statement()?
-            ));
+            return self.while_statement();
+        }
+        if self.take("for") {
+            return self.for_statement();
+        }
+        if self.take("do") {
+            return self.do_statement();
+        }
+        if self.take("break") {
+            return self.jump_statement(false);
+        }
+        if self.take("continue") {
+            return self.jump_statement(true);
         }
         if self.take("return") {
             if self.take(";") {
@@ -84,17 +81,38 @@ impl Parser {
             self.expect(";")?;
             return Ok(format!("{macro_name}!(\"{{}}\", {});", value.code));
         }
-        if ["int", "boolean", "String"].contains(&self.peek()) {
+        self.simple_statement(";", true)
+    }
+
+    // Used by ordinary statements and the initialization/update clauses of for.
+    pub(super) fn simple_statement(
+        &mut self,
+        end: &str,
+        allow_declaration: bool,
+    ) -> Result<String, String> {
+        if allow_declaration && ["int", "boolean", "String"].contains(&self.peek()) {
             let kind = self.ty()?;
             let name = self.name()?;
             self.expect("=")?;
             let value = self.expr(0)?;
-            self.expect(";")?;
+            self.expect(end)?;
             if value.kind != kind {
                 return Err(format!("Incompatible initializer type for `{name}`"));
             }
             self.scopes.last_mut().unwrap().insert(name.clone(), kind);
             return Ok(format!("let mut {name}: {} = {};", kind.rust(), value.code));
+        }
+        if self.peek() == "++" || self.peek() == "--" {
+            let increment = self.take("++");
+            if !increment {
+                self.expect("--")?;
+            }
+            let name = self.name()?;
+            if self.lookup(&name)? != Type::Int {
+                return Err("Increment and decrement require an int variable".into());
+            }
+            self.expect(end)?;
+            return Ok(format!("{name} {}= 1;", if increment { "+" } else { "-" }));
         }
         let start = self.pos;
         let name = self.name()?;
@@ -103,6 +121,9 @@ impl Parser {
             let op = self.peek().to_owned();
             self.pos += 1;
             let code = if op == "++" || op == "--" {
+                if kind != Type::Int {
+                    return Err("Increment and decrement require an int variable".into());
+                }
                 format!("{name} {}= 1;", if op == "++" { "+" } else { "-" })
             } else {
                 let value = self.expr(0)?;
@@ -112,12 +133,12 @@ impl Parser {
                     format!("{name} {op} {};", value.code)
                 }
             };
-            self.expect(";")?;
+            self.expect(end)?;
             return Ok(code);
         }
         self.pos = start;
         let value = self.expr(0)?;
-        self.expect(";")?;
+        self.expect(end)?;
         Ok(format!("{};", value.code))
     }
 }

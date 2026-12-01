@@ -37,7 +37,11 @@ Output: `Hello World!`
 - Assignments: `=`, `+=`, `-=`, and standalone `i++` and `i--` statements.
 - Arithmetic and logical operators, numeric comparisons, parentheses, and operator precedence.
 - String concatenation with `+`, `System.out.print`, and `System.out.println`.
-- `if` / `else`, `while`, and nested blocks.
+- `if` / `else if` / `else`, `while`, `do ... while`, and nested blocks.
+- Classic `for (initialization; condition; update)` loops, including empty clauses.
+- `break` and `continue` in loops, including nested loops. A `continue` still runs a `for` loop's update or checks a `do ... while` loop's condition.
+- Prefix and postfix increment/decrement as standalone statements or `for` updates.
+- Control-flow conditions must have type `boolean`.
 
 Example:
 
@@ -55,7 +59,7 @@ public class Example {
 
 ## Limitations
 
-This is a starting point for a transpiler, rather than a complete Java compiler. Unsupported features include objects, class fields, inheritance, constructors, imports, method overloading, arrays (including reading `args`), `for` loops, `break` / `continue`, exceptions, `null`, `char`, floating-point types, and Java libraries. These require further implementation and generally produce translation errors.
+This is a starting point for a transpiler, rather than a complete Java compiler. Unsupported features include objects, class fields, inheritance, constructors, imports, method overloading, arrays (including reading `args`), enhanced for-each loops, comma-separated `for` initializers/updates, labeled jumps, `switch`, exceptions, `null`, `char`, floating-point types, and Java libraries. These require further implementation and generally produce translation errors.
 
 The parser expects valid Java source and does not provide complete type checking. Compile the generated code with `rustc`; some invalid programs will only be detected at that stage. Arithmetic uses Rust operators, so overflow behavior does not fully match Java. Strings are cloned when read to support simple assignments and argument passing with Rust ownership rules. String comparisons are rejected because Java and Rust have different comparison semantics.
 
@@ -72,6 +76,8 @@ Tests compile generated Rust with `rustc`, run it, and compare the output. They 
 
 ## Examples and snapshots
 
+`test_java_code/ControlFlow.java` demonstrates conditions, loops, `break`, and `continue`.
+
 `test_java_code/Variables.java` exercises integer, boolean, and string declarations, assignments, string copies, and labeled output such as `"a = " + a`. In Java, braces in `"a = {} " + a` are literal characters, so this prints `a = {} 10` when `a` is 10.
 
 Each `.java` example has a saved `.rs` snapshot next to it. Integration tests run the CLI on temporary copies and compare the generated files byte for byte with these snapshots. They also verify that no generated code is printed to stdout. Tests never update the snapshots automatically.
@@ -81,6 +87,7 @@ After an intentional change to generated code, regenerate the affected snapshot 
 ```sh
 cargo run -- --file test_java_code/BasicsJava.java
 cargo run -- --file test_java_code/Variables.java
+cargo run -- --file test_java_code/ControlFlow.java
 cargo test --locked --all-targets
 ```
 
@@ -97,9 +104,10 @@ Licensed under the GNU General Public License v3.0 only. See [LICENSE](LICENSE) 
 - `src/lexer.rs`: tokenization and comment collection.
 - `src/parser/mod.rs`: class and method translation, parser state, and shared parsing helpers.
 - `src/parser/statements.rs`: blocks, declarations, assignments, and control flow.
+- `src/parser/control_flow.rs`: conditions, loops, and jump targets.
 - `src/parser/expressions.rs`: expressions, operators, and method calls.
 - `src/types.rs`: supported types and translated expression representation.
 - `src/formatter.rs`: generated Rust formatting through `rustfmt`.
-- `src/tests.rs`: translation and execution tests.
+- `src/tests.rs` and `src/tests/`: translation and execution tests.
 - `tests/snapshots.rs`: CLI integration tests comparing saved output files.
 - `test_java_code/`: Java examples and their Rust snapshots.
