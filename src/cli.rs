@@ -1,27 +1,36 @@
-use std::{env, fs};
+use std::{env, fs, path::Path};
 
-use crate::{formatter::format_rust, parser::translate};
+use crate::{formatter::format_rust, parser::translate, project};
+
+const USAGE: &str = "Usage:\n  cargo run -- --file <file.java> [--output <file.rs>]\n  cargo run -- --project <directory> [--output <project-directory>]";
 
 pub(crate) fn run() -> Result<(), String> {
     let mut args = env::args().skip(1);
     let mut input = None;
     let mut output = None;
+    let mut project_input = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--file" if input.is_none() => {
+            "--file" if input.is_none() && project_input.is_none() => {
                 input = Some(args.next().ok_or("Missing path after --file")?)
+            }
+            "--project" if project_input.is_none() && input.is_none() => {
+                project_input = Some(args.next().ok_or("Missing path after --project")?)
             }
             "--output" if output.is_none() => {
                 output = Some(args.next().ok_or("Missing path after --output")?)
             }
             "--help" | "-h" => {
-                println!("Usage: cargo run -- --file <file.java> [--output <file.rs>]");
+                println!("{USAGE}");
                 return Ok(());
             }
             _ => return Err(format!("Unknown or duplicate argument: {arg}")),
         }
     }
-    let input = input.ok_or("Usage: cargo run -- --file <file.java> [--output <file.rs>]")?;
+    if let Some(directory) = project_input {
+        return project::generate(Path::new(&directory), output.as_deref().map(Path::new));
+    }
+    let input = input.ok_or(USAGE)?;
     let output = output
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::Path::new(&input).with_extension("rs"));

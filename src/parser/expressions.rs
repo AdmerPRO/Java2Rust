@@ -57,7 +57,11 @@ impl Parser {
             }
         } else {
             let name = self.name()?;
-            if self.take("(") {
+            if self.take(".") {
+                let method = self.name()?;
+                self.expect("(")?;
+                self.project_call(&name, &method)?
+            } else if self.take("(") {
                 let kind = *self
                     .methods
                     .get(&name)
@@ -126,5 +130,42 @@ impl Parser {
             }
         }
         Ok(left)
+    }
+
+    fn project_call(&mut self, class: &str, method: &str) -> Result<Expr, String> {
+        let info = self
+            .project_classes
+            .as_ref()
+            .and_then(|classes| classes.get(class))
+            .and_then(|info| info.methods.get(method))
+            .cloned()
+            .ok_or_else(|| format!("Unknown project method: {class}.{method}"))?;
+        if info.private && class != self.current_class {
+            return Err(format!("Method {class}.{method} is private"));
+        }
+        if info.is_main {
+            return Err("Calling another main method is not supported".into());
+        }
+        let mut arguments = Vec::new();
+        if !self.take(")") {
+            loop {
+                let argument = self.expr(0)?;
+                if info.parameters.get(arguments.len()) != Some(&argument.kind) {
+                    return Err(format!("Incompatible argument for {class}.{method}"));
+                }
+                arguments.push(argument.code);
+                if self.take(")") {
+                    break;
+                }
+                self.expect(",")?;
+            }
+        }
+        if arguments.len() != info.parameters.len() {
+            return Err(format!("Wrong number of arguments for {class}.{method}"));
+        }
+        Ok(Expr {
+            code: format!("super::{class}::{method}({})", arguments.join(", ")),
+            kind: info.result,
+        })
     }
 }

@@ -4,6 +4,7 @@ mod cli;
 mod formatter;
 mod lexer;
 mod parser;
+mod project;
 mod types;
 
 #[cfg(test)]

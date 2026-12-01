@@ -1,4 +1,5 @@
 mod control_flow;
+mod declarations;
 mod expressions;
 mod statements;
 
@@ -8,6 +9,16 @@ use crate::{
     lexer::{Comments, tokenize},
     types::Type,
 };
+
+pub(crate) use declarations::{ClassInfo, inspect_class};
+pub(crate) type ProjectClasses = HashMap<String, ClassInfo>;
+
+struct ClassHeader {
+    package: Vec<String>,
+    name: String,
+    public: bool,
+    comments: String,
+}
 
 struct LoopContext {
     label: String,
@@ -22,6 +33,8 @@ struct Parser {
     methods: HashMap<String, Type>,
     loops: Vec<LoopContext>,
     next_loop: usize,
+    project_classes: Option<ProjectClasses>,
+    current_class: String,
 }
 impl Parser {
     fn comments_here(&mut self) -> String {
@@ -102,21 +115,16 @@ impl Parser {
             .ok_or_else(|| format!("Unknown variable: {name}"))
     }
     fn program(&mut self) -> Result<String, String> {
-        let mut package_header = String::new();
-        if self.take("package") {
-            let mut segments = vec![self.name()?];
-            while self.take(".") {
-                segments.push(self.name()?);
-            }
-            self.expect(";")?;
-            package_header = format!("// {}/\n\n", segments.join("/"));
-        }
-        let class_comments = self.comments_here();
-        let public = self.take("public");
-        self.expect("class")?;
-        let class_name = self.name()?;
-        self.expect("{")?;
-        let class_comments = format!("{class_comments}{}", self.comments_through(self.pos));
+        let header = self.class_header()?;
+        let package_header = if header.package.is_empty() {
+            String::new()
+        } else {
+            format!("// {}/\n\n", header.package.join("/"))
+        };
+        let public = header.public;
+        let class_name = header.name;
+        let class_comments = header.comments;
+        self.current_class = class_name.clone();
         // Predeclare return types so calls to methods declared later work.
         let mut depth = 0;
         for window in self.tokens[self.pos..].windows(3) {
@@ -139,7 +147,13 @@ impl Parser {
                 }
             }
         }
-        let visibility = if public { "pub " } else { "" };
+        let visibility = if self.project_classes.is_some() {
+            "pub(crate) "
+        } else if public {
+            "pub "
+        } else {
+            ""
+        };
         let mut output = format!(
             "{package_header}{class_comments}{visibility}struct {class_name} {{}}\n\nimpl {class_name} {{\n"
         );
@@ -152,9 +166,12 @@ impl Parser {
             if self.peek() == "<end of file>" {
                 return Err("Unterminated class".into());
             }
-            for modifier in ["public", "private", "protected"] {
-                self.take(modifier);
-            }
+            let private = self.method_visibility();
+            let method_visibility = if self.project_classes.is_some() && !private {
+                "pub(crate) "
+            } else {
+                ""
+            };
             self.expect("static")?;
             let result = self.ty()?;
             let name = self.name()?;
@@ -194,13 +211,13 @@ impl Parser {
             if name == "main" {
                 has_main = true;
                 output.push_str(&format!(
-                    "fn main() {{\n{}\n{}\n}}\n",
+                    "{method_visibility}fn main() {{\n{}\n{}\n}}\n",
                     params.join("\n"),
                     body
                 ));
             } else {
                 output.push_str(&format!(
-                    "fn {name}({}) -> {} {{\n{body}\n}}\n",
+                    "{method_visibility}fn {name}({}) -> {} {{\n{body}\n}}\n",
                     params.join(", "),
                     result.rust()
                 ));
@@ -211,7 +228,7 @@ impl Parser {
             return Err(format!("Unsupported code after the class: {}", self.peek()));
         }
         output.push_str("}\n");
-        if has_main {
+        if has_main && self.project_classes.is_none() {
             output.push_str(&format!("\nfn main() {{\n    {class_name}::main();\n}}\n"));
         }
         output.push_str(&trailing_comments);
@@ -219,16 +236,32 @@ impl Parser {
     }
 }
 
-pub(crate) fn translate(source: &str) -> Result<String, String> {
-    let (tokens, comments) = tokenize(source)?;
-    Parser {
-        tokens,
-        comments,
-        pos: 0,
-        scopes: Vec::new(),
-        methods: HashMap::new(),
-        loops: Vec::new(),
-        next_loop: 0,
+impl Parser {
+    fn new(source: &str) -> Result<Self, String> {
+        let (tokens, comments) = tokenize(source)?;
+        Ok(Self {
+            tokens,
+            comments,
+            pos: 0,
+            scopes: Vec::new(),
+            methods: HashMap::new(),
+            loops: Vec::new(),
+            next_loop: 0,
+            project_classes: None,
+            current_class: String::new(),
+        })
     }
-    .program()
+}
+
+pub(crate) fn translate(source: &str) -> Result<String, String> {
+    Parser::new(source)?.program()
+}
+
+pub(crate) fn translate_project_class(
+    source: &str,
+    classes: &ProjectClasses,
+) -> Result<String, String> {
+    let mut parser = Parser::new(source)?;
+    parser.project_classes = Some(classes.clone());
+    parser.program()
 }
