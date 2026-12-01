@@ -1,5 +1,7 @@
 package com.admerpro.test_multifile;
 
+import static com.admerpro.test_multifile.math.Calculations.timesTwo;
+
 // Keep the requested class name, including the Mutlifile spelling.
 public class SecondMutlifile {
     public static void printMessage() {
@@ -11,6 +13,6 @@ public class SecondMutlifile {
     }
 
     private static int twice(int value) {
-        return value * 2;
+        return timesTwo(value);
     }
 }

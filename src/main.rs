@@ -3,6 +3,7 @@ use std::process::ExitCode;
 mod cli;
 mod formatter;
 mod lexer;
+mod names;
 mod parser;
 mod project;
 mod types;

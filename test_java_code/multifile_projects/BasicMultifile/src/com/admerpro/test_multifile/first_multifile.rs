@@ -5,9 +5,12 @@ pub(crate) struct FirstMultifile {}
 
 impl FirstMultifile {
     pub(crate) fn printMessage() -> () {
-        println!("{}", String::from("Hello from FirstMultifile"));
+        println!(
+            "{}",
+            crate::com::admerpro::test_multifile::messages::Messages::firstGreeting()
+        );
     }
     pub(crate) fn calculate(value: i32) -> i32 {
-        return super::SecondMutlifile::doubleValue(value);
+        return crate::com::admerpro::test_multifile::SecondMutlifile::doubleValue(value);
     }
 }

@@ -1,3 +1,5 @@
+mod packages;
+
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -134,13 +136,6 @@ fn invalid_projects_are_rejected_before_writing() {
     for (name, sources) in [
         ("empty", vec![]),
         (
-            "no-package",
-            vec![(
-                "Main.java",
-                "class Main { public static void main(String[] args) {} }",
-            )],
-        ),
-        (
             "argument-count",
             vec![
                 (
@@ -197,16 +192,6 @@ fn invalid_projects_are_rejected_before_writing() {
                     "Helper.java",
                     "package example; class Helper { public static void value(int n) {} }",
                 ),
-            ],
-        ),
-        (
-            "different-packages",
-            vec![
-                (
-                    "Main.java",
-                    "package example; class Main { public static void main(String[] args) {} }",
-                ),
-                ("Helper.java", "package other; class Helper {}"),
             ],
         ),
     ] {

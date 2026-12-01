@@ -1,6 +1,7 @@
 mod control_flow;
 mod declarations;
 mod expressions;
+mod resolution;
 mod statements;
 
 use std::collections::HashMap;
@@ -10,7 +11,9 @@ use crate::{
     types::Type,
 };
 
-pub(crate) use declarations::{ClassInfo, inspect_class};
+use crate::names::qualified_name;
+use declarations::Import;
+pub(crate) use declarations::{ClassInfo, Visibility, inspect_class};
 pub(crate) type ProjectClasses = HashMap<String, ClassInfo>;
 
 struct ClassHeader {
@@ -18,6 +21,7 @@ struct ClassHeader {
     name: String,
     public: bool,
     comments: String,
+    imports: Vec<Import>,
 }
 
 struct LoopContext {
@@ -35,6 +39,8 @@ struct Parser {
     next_loop: usize,
     project_classes: Option<ProjectClasses>,
     current_class: String,
+    current_package: Vec<String>,
+    imports: Vec<Import>,
 }
 impl Parser {
     fn comments_here(&mut self) -> String {
@@ -121,10 +127,17 @@ impl Parser {
         } else {
             format!("// {}/\n\n", header.package.join("/"))
         };
+        self.current_class = qualified_name(&header.package, &header.name);
+        self.current_package = header.package.clone();
+        self.imports = header.imports;
+        if self.project_classes.is_some() {
+            self.validate_imports()?;
+        } else if !self.imports.is_empty() {
+            return Err("Imports require project mode (--project)".into());
+        }
         let public = header.public;
         let class_name = header.name;
         let class_comments = header.comments;
-        self.current_class = class_name.clone();
         // Predeclare return types so calls to methods declared later work.
         let mut depth = 0;
         for window in self.tokens[self.pos..].windows(3) {
@@ -166,12 +179,13 @@ impl Parser {
             if self.peek() == "<end of file>" {
                 return Err("Unterminated class".into());
             }
-            let private = self.method_visibility();
-            let method_visibility = if self.project_classes.is_some() && !private {
-                "pub(crate) "
-            } else {
-                ""
-            };
+            let visibility = self.method_visibility();
+            let method_visibility =
+                if self.project_classes.is_some() && visibility != Visibility::Private {
+                    "pub(crate) "
+                } else {
+                    ""
+                };
             self.expect("static")?;
             let result = self.ty()?;
             let name = self.name()?;
@@ -249,6 +263,8 @@ impl Parser {
             next_loop: 0,
             project_classes: None,
             current_class: String::new(),
+            current_package: Vec::new(),
+            imports: Vec::new(),
         })
     }
 }

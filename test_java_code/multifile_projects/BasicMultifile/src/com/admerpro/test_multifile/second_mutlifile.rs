@@ -11,6 +11,6 @@ impl SecondMutlifile {
         return Self::twice(value);
     }
     fn twice(value: i32) -> i32 {
-        return (value * 2);
+        return crate::com::admerpro::test_multifile::math::Calculations::timesTwo(value);
     }
 }

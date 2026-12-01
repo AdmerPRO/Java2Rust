@@ -41,7 +41,9 @@ test_java_code/multifile_projects/BasicMultifile/
 ├── com/admerpro/test_multifile/
 │   ├── Main.java
 │   ├── FirstMultifile.java
-│   └── SecondMutlifile.java
+│   ├── SecondMutlifile.java
+│   ├── math/Calculations.java
+│   └── messages/Messages.java
 └── src/
     ├── main.rs
     └── com/
@@ -52,14 +54,37 @@ test_java_code/multifile_projects/BasicMultifile/
                 ├── mod.rs
                 ├── main.rs
                 ├── first_multifile.rs
-                └── second_mutlifile.rs
+                ├── second_mutlifile.rs
+                ├── math/
+                │   ├── mod.rs
+                │   └── calculations.rs
+                └── messages/
+                    ├── mod.rs
+                    └── messages.rs
 ```
 
-All three Java files declare `package com.admerpro.test_multifile;`. The requested `SecondMutlifile` spelling is preserved.
+The entry classes use `com.admerpro.test_multifile`. Supporting classes in the `messages` and `math` subpackages demonstrate wildcard class imports, explicit class imports, and static method imports. The requested `SecondMutlifile` spelling is preserved.
 
-The entry point in `src/main.rs` imports `com::admerpro::test_multifile::Main` and calls `Main::main()`. Each class becomes a struct with associated functions in its own module. Calls such as `FirstMultifile.calculate(21)` are linked to the other class's Rust implementation.
+The entry point in `src/main.rs` imports `com::admerpro::test_multifile::Main` and calls `Main::main()`. Each class becomes a struct with associated functions in its own module. Classes in different packages may have the same simple name; the converter identifies them by their full Java names.
 
-`--project` recursively collects Java files from one project directory. Currently all classes must use the same nonempty package, and the entry class must be `Main` with a non-private `static void main(String[] args)`. Calls between classes support the existing primitive and string types; private methods remain private. Overloading and imports are unsupported. Method argument types and counts are checked for qualified calls between project classes.
+`--project` recursively collects Java files and generates the complete package module tree. Multiple named packages and the unnamed (default) package are supported. Java imports are resolved to absolute Rust paths for project classes:
+
+```java
+import com.admerpro.test_multifile.messages.Messages;
+import com.admerpro.test_multifile.messages.*;
+import static com.admerpro.test_multifile.math.Calculations.timesTwo;
+import static com.admerpro.test_multifile.math.Calculations.*;
+```
+
+A fully qualified call such as `com.admerpro.test_multifile.math.Calculations.timesTwo(21)` also works without an import. Wildcard imports cover only the named package's classes, not its subpackages. Explicit class imports take precedence over classes from other compilation units in the same package and wildcard imports; local methods take precedence over static imports. Conflicting explicit class imports, ambiguous uses, unknown imports, and inaccessible classes or methods produce errors. Access checks distinguish `public`, package access, `private`, and `protected` (package access within the supported subset without inheritance). These rules follow the [Java package and import specification](https://docs.oracle.com/javase/specs/jls/se25/html/jls-7.html#jls-7.5).
+
+An entry point is a `public static void main(String[] args)` method; the class does not have to be named `Main`. A unique entry point is selected automatically. If several classes have one, select the full class name explicitly:
+
+```sh
+cargo run -- --project path/to/project --main com.admerpro.app.Main
+```
+
+Imports and calls currently cover classes and static methods defined in the project's Java files. Java standard-library implementations, static fields, nested classes, overloading, inheritance, and Java modules (`module-info.java` or `import module`) require further implementation. Single-file mode reports an error for imports and points to `--project`.
 
 By default, the Cargo manifest and Rust `src/` directory are generated directly inside the input project directory, alongside its Java sources. Override it with `--output <project-directory>`. All classes are translated and formatted before files are written; existing generated files are overwritten. Files no longer generated are not removed automatically.
 
@@ -68,7 +93,7 @@ The multifile integration test compares the generated project against the saved 
 ## Supported features
 
 - One class per Java file with an optional `package` declaration in single-file mode.
-- Multiple classes in one package with static calls between files in project mode.
+- Multiple packages, class imports, wildcard imports, static method imports, and fully qualified calls in project mode.
 - `//` and `/* ... */` comments are preserved. Comments within expressions may move before the statement, and trailing comments may move to a separate line.
 - `package com.admerpro.test;` produces a `// com/admerpro/test/` comment at the beginning of the output.
 - A class becomes a `struct` with the same name, and its `static` methods go into an `impl` block.
@@ -101,7 +126,7 @@ public class Example {
 
 ## Limitations
 
-This is a starting point for a transpiler, rather than a complete Java compiler. Unsupported features include objects, class fields, inheritance, constructors, imports, method overloading, arrays (including reading `args`), enhanced for-each loops, comma-separated `for` initializers/updates, labeled jumps, `switch`, exceptions, `null`, `char`, floating-point types, and Java libraries. These require further implementation and generally produce translation errors.
+This is a starting point for a transpiler, rather than a complete Java compiler. Unsupported features include objects, class fields, inheritance, constructors, method overloading, arrays (including reading `args`), enhanced for-each loops, comma-separated `for` initializers/updates, labeled jumps, `switch`, exceptions, `null`, `char`, floating-point types, and Java libraries. These require further implementation and generally produce translation errors.
 
 The parser expects valid Java source and does not provide complete type checking. Compile the generated code with `rustc`; some invalid programs will only be detected at that stage. Arithmetic uses Rust operators, so overflow behavior does not fully match Java. Strings are cloned when read to support simple assignments and argument passing with Rust ownership rules. String comparisons are rejected because Java and Rust have different comparison semantics.
 
@@ -145,15 +170,18 @@ Licensed under the GNU General Public License v3.0 only. See [LICENSE](LICENSE) 
 - `src/cli.rs`: command-line arguments and file input/output.
 - `src/lexer.rs`: tokenization and comment collection.
 - `src/parser/mod.rs`: class and method translation, parser state, and shared parsing helpers.
-- `src/parser/declarations.rs`: project class and method declarations.
+- `src/parser/declarations.rs`: package/import syntax and class/method declarations.
+- `src/parser/resolution.rs`: class and static method resolution and Java access checks.
 - `src/parser/statements.rs`: blocks, declarations, assignments, and control flow.
 - `src/parser/control_flow.rs`: conditions, loops, and jump targets.
 - `src/parser/expressions.rs`: expressions, operators, and method calls.
 - `src/types.rs`: supported types and translated expression representation.
 - `src/formatter.rs`: generated Rust formatting through `rustfmt`.
-- `src/project.rs`: source discovery, package modules, and Cargo project generation.
+- `src/project.rs`: source discovery, entry point selection, and Cargo project generation.
+- `src/project/modules.rs`: package trees, class modules, and Rust entry points.
+- `src/names.rs`: qualified names and Rust module identifiers.
 - `src/tests.rs` and `src/tests/`: translation and execution tests.
 - `tests/snapshots.rs`: CLI integration tests comparing saved output files.
-- `tests/multifile.rs`: project snapshots, execution, and invalid project tests.
+- `tests/multifile.rs` and `tests/packages/`: project snapshots, execution, imports, name collisions, visibility, and invalid project tests.
 - `test_java_code/`: Java examples and standalone Rust snapshots.
 - `test_java_code/multifile_projects/`: each example contains both its Java sources and generated Cargo project.

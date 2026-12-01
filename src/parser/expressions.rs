@@ -56,29 +56,46 @@ impl Parser {
                 kind: Type::Bool,
             }
         } else {
-            let name = self.name()?;
+            let name = self.package_identifier()?;
             if self.take(".") {
-                let method = self.name()?;
-                self.expect("(")?;
-                self.project_call(&name, &method)?
-            } else if self.take("(") {
-                let kind = *self
-                    .methods
-                    .get(&name)
-                    .ok_or_else(|| format!("Unknown method: {name}"))?;
-                let mut args = Vec::new();
-                if !self.take(")") {
-                    loop {
-                        args.push(self.expr(0)?.code);
-                        if self.take(")") {
-                            break;
-                        }
-                        self.expect(",")?;
-                    }
+                let mut path = vec![name, self.package_identifier()?];
+                while self.take(".") {
+                    path.push(self.package_identifier()?);
                 }
-                Expr {
-                    code: format!("Self::{name}({})", args.join(", ")),
-                    kind,
+                let method = path.pop().unwrap();
+                self.expect("(")?;
+                if self.project_classes.is_none() {
+                    return Err("Qualified calls require project mode (--project)".into());
+                }
+                let class = self.resolve_class(&path.join("."))?;
+                self.project_call(&class, &method)?
+            } else if self.take("(") {
+                if self.project_classes.is_some() {
+                    let class = if self.methods.contains_key(&name) {
+                        self.current_class.clone()
+                    } else {
+                        self.resolve_static_method(&name)?
+                    };
+                    self.project_call(&class, &name)?
+                } else {
+                    let kind = *self
+                        .methods
+                        .get(&name)
+                        .ok_or_else(|| format!("Unknown method: {name}"))?;
+                    let mut args = Vec::new();
+                    if !self.take(")") {
+                        loop {
+                            args.push(self.expr(0)?.code);
+                            if self.take(")") {
+                                break;
+                            }
+                            self.expect(",")?;
+                        }
+                    }
+                    Expr {
+                        code: format!("Self::{name}({})", args.join(", ")),
+                        kind,
+                    }
                 }
             } else {
                 let kind = self.lookup(&name)?;
@@ -133,16 +150,7 @@ impl Parser {
     }
 
     fn project_call(&mut self, class: &str, method: &str) -> Result<Expr, String> {
-        let info = self
-            .project_classes
-            .as_ref()
-            .and_then(|classes| classes.get(class))
-            .and_then(|info| info.methods.get(method))
-            .cloned()
-            .ok_or_else(|| format!("Unknown project method: {class}.{method}"))?;
-        if info.private && class != self.current_class {
-            return Err(format!("Method {class}.{method} is private"));
-        }
+        let info = self.project_method(class, method)?;
         if info.is_main {
             return Err("Calling another main method is not supported".into());
         }
@@ -163,8 +171,14 @@ impl Parser {
         if arguments.len() != info.parameters.len() {
             return Err(format!("Wrong number of arguments for {class}.{method}"));
         }
+        let owner = self.project_class(class)?;
+        let path = if class == self.current_class {
+            "Self".to_owned()
+        } else {
+            crate::names::rust_class_path(&owner.package, &owner.name)
+        };
         Ok(Expr {
-            code: format!("super::{class}::{method}({})", arguments.join(", ")),
+            code: format!("{path}::{method}({})", arguments.join(", ")),
             kind: info.result,
         })
     }

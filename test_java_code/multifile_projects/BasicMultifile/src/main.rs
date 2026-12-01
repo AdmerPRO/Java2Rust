@@ -1,6 +1,6 @@
-mod com;
+pub(crate) mod com;
 
-use com::admerpro::test_multifile::Main;
+use crate::com::admerpro::test_multifile::Main;
 
 fn main() {
     Main::main();

@@ -2,13 +2,14 @@ use std::{env, fs, path::Path};
 
 use crate::{formatter::format_rust, parser::translate, project};
 
-const USAGE: &str = "Usage:\n  cargo run -- --file <file.java> [--output <file.rs>]\n  cargo run -- --project <directory> [--output <project-directory>]";
+const USAGE: &str = "Usage:\n  cargo run -- --file <file.java> [--output <file.rs>]\n  cargo run -- --project <directory> [--output <project-directory>] [--main <fully.qualified.Class>]";
 
 pub(crate) fn run() -> Result<(), String> {
     let mut args = env::args().skip(1);
     let mut input = None;
     let mut output = None;
     let mut project_input = None;
+    let mut main = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--file" if input.is_none() && project_input.is_none() => {
@@ -20,6 +21,9 @@ pub(crate) fn run() -> Result<(), String> {
             "--output" if output.is_none() => {
                 output = Some(args.next().ok_or("Missing path after --output")?)
             }
+            "--main" if main.is_none() => {
+                main = Some(args.next().ok_or("Missing class name after --main")?)
+            }
             "--help" | "-h" => {
                 println!("{USAGE}");
                 return Ok(());
@@ -28,7 +32,14 @@ pub(crate) fn run() -> Result<(), String> {
         }
     }
     if let Some(directory) = project_input {
-        return project::generate(Path::new(&directory), output.as_deref().map(Path::new));
+        return project::generate(
+            Path::new(&directory),
+            output.as_deref().map(Path::new),
+            main.as_deref(),
+        );
+    }
+    if main.is_some() {
+        return Err("--main requires --project".into());
     }
     let input = input.ok_or(USAGE)?;
     let output = output

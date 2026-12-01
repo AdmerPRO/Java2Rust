@@ -3,11 +3,26 @@ use std::collections::HashMap;
 use super::{ClassHeader, Parser};
 use crate::types::Type;
 
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Visibility {
+    Public,
+    Package,
+    Protected,
+    Private,
+}
+
+#[derive(Clone)]
+pub(crate) struct Import {
+    pub(crate) path: Vec<String>,
+    pub(crate) wildcard: bool,
+    pub(crate) is_static: bool,
+}
+
 #[derive(Clone)]
 pub(crate) struct MethodInfo {
     pub(crate) result: Type,
     pub(crate) parameters: Vec<Type>,
-    pub(crate) private: bool,
+    pub(crate) visibility: Visibility,
     pub(crate) is_main: bool,
 }
 
@@ -15,28 +30,64 @@ pub(crate) struct MethodInfo {
 pub(crate) struct ClassInfo {
     pub(crate) package: Vec<String>,
     pub(crate) name: String,
+    pub(crate) public: bool,
     pub(crate) methods: HashMap<String, MethodInfo>,
 }
 
 impl Parser {
-    pub(super) fn method_visibility(&mut self) -> bool {
+    pub(super) fn method_visibility(&mut self) -> Visibility {
         if self.take("private") {
-            true
+            Visibility::Private
+        } else if self.take("public") {
+            Visibility::Public
+        } else if self.take("protected") {
+            Visibility::Protected
         } else {
-            self.take("public");
-            self.take("protected");
-            false
+            Visibility::Package
         }
+    }
+
+    pub(super) fn package_identifier(&mut self) -> Result<String, String> {
+        let name = self.peek().to_owned();
+        let mut chars = name.chars();
+        if !chars
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            || !chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            return Err(format!("Expected a package identifier, found `{name}`"));
+        }
+        self.pos += 1;
+        Ok(name)
     }
 
     pub(super) fn class_header(&mut self) -> Result<ClassHeader, String> {
         let mut package = Vec::new();
         if self.take("package") {
-            package.push(self.name()?);
+            package.push(self.package_identifier()?);
             while self.take(".") {
-                package.push(self.name()?);
+                package.push(self.package_identifier()?);
             }
             self.expect(";")?;
+        }
+        let mut imports = Vec::new();
+        while self.take("import") {
+            let is_static = self.take("static");
+            let mut path = vec![self.package_identifier()?];
+            let mut wildcard = false;
+            while self.take(".") {
+                if self.take("*") {
+                    wildcard = true;
+                    break;
+                }
+                path.push(self.package_identifier()?);
+            }
+            self.expect(";")?;
+            imports.push(Import {
+                path,
+                wildcard,
+                is_static,
+            });
         }
         let comments = self.comments_here();
         let public = self.take("public");
@@ -49,6 +100,7 @@ impl Parser {
             name,
             public,
             comments,
+            imports,
         })
     }
 
@@ -56,7 +108,7 @@ impl Parser {
         let header = self.class_header()?;
         let mut methods = HashMap::new();
         while !self.take("}") {
-            let private = self.method_visibility();
+            let visibility = self.method_visibility();
             self.expect("static")?;
             let result = self.ty()?;
             let name = self.name()?;
@@ -92,7 +144,7 @@ impl Parser {
                     MethodInfo {
                         result,
                         parameters,
-                        private,
+                        visibility,
                         is_main,
                     },
                 )
@@ -122,6 +174,7 @@ impl Parser {
         Ok(ClassInfo {
             package: header.package,
             name: header.name,
+            public: header.public,
             methods,
         })
     }
