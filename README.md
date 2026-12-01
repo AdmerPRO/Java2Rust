@@ -89,3 +89,17 @@ GitHub Actions runs formatting, Clippy, spelling checks with typos, `cargo check
 ## License
 
 Licensed under the GNU General Public License v3.0 only. See [LICENSE](LICENSE) for the full text.
+
+## Project structure
+
+- `src/main.rs`: program entry point and exit status.
+- `src/cli.rs`: command-line arguments and file input/output.
+- `src/lexer.rs`: tokenization and comment collection.
+- `src/parser/mod.rs`: class and method translation, parser state, and shared parsing helpers.
+- `src/parser/statements.rs`: blocks, declarations, assignments, and control flow.
+- `src/parser/expressions.rs`: expressions, operators, and method calls.
+- `src/types.rs`: supported types and translated expression representation.
+- `src/formatter.rs`: generated Rust formatting through `rustfmt`.
+- `src/tests.rs`: translation and execution tests.
+- `tests/snapshots.rs`: CLI integration tests comparing saved output files.
+- `test_java_code/`: Java examples and their Rust snapshots.
